@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Web - {{ user.username }}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Botão Hambúrguer para Mobile -->
+        <button class="mobile-menu-toggle" id="mobileMenuToggle" onclick="toggleMobileSidebar()">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+        
+        <!-- Overlay para mobile -->
+        <div class="mobile-overlay" id="mobileOverlay" onclick="toggleMobileSidebar()"></div>
+        
+        <!-- Sidebar com conversas -->
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="user-profile-header" onclick="openProfileModal()">
+                    <img src="{{ url_for('static', filename=user.profile_picture) if user.profile_picture else url_for('static', filename='images/default-avatar.png') }}" 
+                         alt="Perfil" 
+                         class="profile-avatar-small"
+                         onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%23667eea%27/%3E%3Ctext x=%2750%27 y=%2765%27 font-size=%2740%27 text-anchor=%27middle%27 fill=%27white%27%3E{{ user.username[0].upper() }}%3C/text%3E%3C/svg%3E'">
+                    <div class="user-info-header">
+                        <h3>{{ user.username }}</h3>
+                        <span class="status-text">Online</span>
+                    </div>
+                </div>
+                <div class="header-actions-buttons">
+                    <button class="btn-icon" onclick="toggleNotificationSound()" id="soundToggleBtn" title="Ativar/Desativar som de notificação">
+                        <i class="fas fa-volume-up" id="soundIcon"></i>
+                    </button>
+                    <button class="btn-icon" onclick="openProfileModal()" title="Editar Perfil">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                    <a href="{{ url_for('logout') }}" class="btn-icon btn-logout" title="Sair">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </a>
+                </div>
+            </div>
+            
+            <div class="sidebar-search">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" 
+                       id="searchUsers" 
+                       placeholder="Buscar usuários..." 
+                       autocomplete="off">
+            </div>
+            
+            <div class="sidebar-tabs">
+                <button class="tab-btn active" onclick="switchTab('conversations')" id="tabConversations">
+                    <i class="fas fa-comments"></i> Conversas
+                </button>
+                <button class="tab-btn" onclick="switchTab('users')" id="tabUsers">
+                    <i class="fas fa-users"></i> Usuários
+                </button>
+            </div>
+            
+            <div class="new-conversation-btn-container" id="newConversationBtn" style="display: none;">
+                <button class="btn-new-conversation" onclick="showNewConversationModal()">
+                    <i class="fas fa-plus"></i> Nova Conversa
+                </button>
+            </div>
+            
+            <div class="sidebar-content">
+                <div class="tab-content active" id="conversationsTab">
+                    <div class="conversations-list" id="conversationsList">
+                        <!-- Conversas serão inseridas aqui -->
+                    </div>
+                </div>
+                
+                <div class="tab-content" id="usersTab">
+                    <div class="users-filter">
+                        <button class="filter-btn active" onclick="filterUsers('all')" id="filterAll">Todos</button>
+                        <button class="filter-btn" onclick="filterUsers('online')" id="filterOnline">Online</button>
+                        <button class="filter-btn" onclick="filterUsers('offline')" id="filterOffline">Offline</button>
+                    </div>
+                    <div class="users-list" id="usersList">
+                        <!-- Usuários serão inseridos aqui -->
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Área principal do chat -->
+        <div class="main-content">
+            <div class="welcome-screen" id="welcomeScreen">
+                <div class="welcome-content">
+                    <i class="fas fa-comments welcome-icon"></i>
+                    <h1>Bem-vindo ao Chat Web</h1>
+                    <p>Selecione uma conversa ou inicie uma nova</p>
+                </div>
+            </div>
+            
+            <div class="chat-view" id="chatView" style="display: none;">
+                <div class="chat-header">
+                    <div class="chat-header-info">
+                        <img id="chatUserAvatar" 
+                             src="" 
+                             alt="Avatar"
+                             class="chat-avatar"
+                             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%2300ff00%27/%3E%3Ctext x=%2750%27 y=%2765%27 font-size=%2740%27 text-anchor=%27middle%27 fill=%27black%27%3E?%3C/text%3E%3C/svg%3E'">
+                        <div>
+                            <h3 id="chatUserName"></h3>
+                            <span class="chat-status" id="chatUserStatus">Offline</span>
+                        </div>
+                    </div>
+                    <div class="chat-header-actions">
+                        <button class="btn-icon-small" onclick="openSearchMessages()" title="Buscar mensagens">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        <button class="btn-icon-small" onclick="exportConversation()" title="Exportar conversa">
+                            <i class="fas fa-download"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="chat-messages" id="chatMessages">
+                    <!-- Mensagens serão inseridas aqui -->
+                </div>
+                
+                <div class="typing-indicator" id="typingIndicator"></div>
+                
+                <div class="chat-input-container">
+                    <div class="input-toolbar">
+                        <button class="btn-toolbar" onclick="toggleEmojiPicker()" title="Emojis">
+                            <i class="fas fa-smile"></i>
+                        </button>
+                        <button class="btn-toolbar" onclick="toggleFormatMenu()" title="Formatação">
+                            <i class="fas fa-sliders-h"></i>
+                        </button>
+                        <label for="fileInput" class="btn-toolbar" title="Anexar arquivo">
+                            <i class="fas fa-paperclip"></i>
+                        </label>
+                        <input type="file" id="fileInput" style="display: none;" onchange="handleFileUpload(event)">
+                    </div>
+                    <div class="chat-input-row">
+                        <input type="text" 
+                               id="messageInput" 
+                               placeholder="Digite sua mensagem..." 
+                               autocomplete="off">
+                        <button id="sendButton" class="btn-send">Enviar</button>
+                    </div>
+                </div>
+                <div class="emoji-picker" id="emojiPicker" style="display: none;">
+                    <div class="emoji-grid">
+                        <span onclick="insertEmoji('😀')">😀</span>
+                        <span onclick="insertEmoji('😂')">😂</span>
+                        <span onclick="insertEmoji('😍')">😍</span>
+                        <span onclick="insertEmoji('🤔')">🤔</span>
+                        <span onclick="insertEmoji('👍')">👍</span>
+                        <span onclick="insertEmoji('❤️')">❤️</span>
+                        <span onclick="insertEmoji('🔥')">🔥</span>
+                        <span onclick="insertEmoji('💯')">💯</span>
+                        <span onclick="insertEmoji('🎉')">🎉</span>
+                        <span onclick="insertEmoji('✨')">✨</span>
+                        <span onclick="insertEmoji('🚀')">🚀</span>
+                        <span onclick="insertEmoji('💪')">💪</span>
+                    </div>
+                </div>
+                <div class="format-menu" id="formatMenu" style="display: none;">
+                    <button onclick="formatText('bold')" class="format-btn"><b>B</b></button>
+                    <button onclick="formatText('italic')" class="format-btn"><i>I</i></button>
+                    <button onclick="formatText('code')" class="format-btn">&lt;/&gt;</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Perfil -->
+    <div class="modal" id="profileModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Editar Perfil</h2>
+                <button class="modal-close" onclick="closeProfileModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="profile-picture-section">
+                    <img id="profilePicturePreview" 
+                         src="{{ url_for('static', filename=user.profile_picture) if user.profile_picture else url_for('static', filename='images/default-avatar.png') }}" 
+                         alt="Foto de Perfil"
+                         onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%23667eea%27/%3E%3Ctext x=%2750%27 y=%2765%27 font-size=%2740%27 text-anchor=%27middle%27 fill=%27white%27%3E{{ user.username[0].upper() }}%3C/text%3E%3C/svg%3E'">
+                    <label for="profilePictureInput" class="btn-upload">
+                        <i class="fas fa-camera"></i> Alterar Foto
+                    </label>
+                    <input type="file" 
+                           id="profilePictureInput" 
+                           accept="image/*" 
+                           style="display: none;">
+                </div>
+                
+                <div class="form-group">
+                    <label for="profileUsername">Usuário</label>
+                    <input type="text" 
+                           id="profileUsername" 
+                           value="{{ user.username }}" 
+                           disabled>
+                </div>
+                
+                <div class="form-group">
+                    <label for="profileEmail">Email</label>
+                    <input type="email" 
+                           id="profileEmail" 
+                           value="{{ user.email }}" 
+                           placeholder="seu@email.com">
+                </div>
+                
+                <div class="form-group">
+                    <label for="profileBio">Bio</label>
+                    <textarea id="profileBio" 
+                              rows="3" 
+                              placeholder="Escreva algo sobre você...">{{ user.bio }}</textarea>
+                </div>
+                
+                <div class="profile-actions">
+                    <button class="btn-primary" onclick="saveProfile()">Salvar Alterações</button>
+                    <a href="{{ url_for('logout') }}" class="btn-logout-modal">
+                        <i class="fas fa-sign-out-alt"></i> Sair da Conta
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Conversa (Popup) -->
+    <div class="modal" id="conversationModal">
+        <div class="modal-content conversation-modal">
+            <div class="modal-header">
+                <div class="modal-header-info">
+                    <img id="modalChatAvatar" 
+                         src="" 
+                         alt="Avatar"
+                         class="modal-avatar"
+                         onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%23667eea%27/%3E%3Ctext x=%2750%27 y=%2765%27 font-size=%2740%27 text-anchor=%27middle%27 fill=%27white%27%3E?%3C/text%3E%3C/svg%3E'">
+                    <div>
+                        <h3 id="modalChatUserName"></h3>
+                        <span class="modal-chat-status" id="modalChatUserStatus">Offline</span>
+                    </div>
+                </div>
+                <button class="modal-close" onclick="closeConversationModal()">&times;</button>
+            </div>
+            <div class="modal-chat-messages" id="modalChatMessages">
+                <!-- Mensagens do popup -->
+            </div>
+            <div class="modal-typing-indicator" id="modalTypingIndicator"></div>
+            <div class="modal-chat-input">
+                <input type="text" 
+                       id="modalMessageInput" 
+                       placeholder="Digite sua mensagem..." 
+                       autocomplete="off">
+                <button id="modalSendButton" class="btn-send">Enviar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Nova Conversa -->
+    <div class="modal" id="newConversationModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>➕ Nova Conversa</h2>
+                <button class="modal-close" onclick="closeNewConversationModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Buscar usuário</label>
+                    <input type="text" 
+                           id="newConversationSearch" 
+                           placeholder="Digite o nome do usuário..." 
+                           autocomplete="off"
+                           class="search-input">
+                </div>
+                <div id="newConversationUsers" class="new-conversation-users-list">
+                    <!-- Usuários serão inseridos aqui -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Busca de Mensagens -->
+    <div class="modal" id="searchModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-search"></i> Buscar Mensagens</h2>
+                <button class="modal-close" onclick="closeSearchModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="text" 
+                       id="searchMessagesInput" 
+                       placeholder="Digite para buscar..." 
+                       autocomplete="off"
+                       class="search-input">
+                <div id="searchResults" class="search-results"></div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="notification" id="notification"></div>
+    
+    <script>
+        const currentUser = {
+            id: {{ user_id }},
+            username: "{{ user.username }}",
+            profile_picture: "{{ user.profile_picture }}"
+        };
+    </script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
